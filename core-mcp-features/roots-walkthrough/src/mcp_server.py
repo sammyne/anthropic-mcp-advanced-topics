@@ -1,116 +1,91 @@
-from mcp.server.fastmcp import FastMCP
+import json
+from pathlib import Path
+
+import yaml
+from mcp.server.fastmcp import Context, FastMCP
 from pydantic import Field
-from mcp.server.fastmcp.prompts import base
 
-mcp = FastMCP("DocumentMCP", log_level="ERROR")
+from core.utils import file_url_to_path
 
-
-docs = {
-    "deposition.md": "This deposition covers the testimony of Angela Smith, P.E.",
-    "report.pdf": "The report details the state of a 20m condenser tower.",
-    "financials.docx": "These financials outline the project's budget and expenditures.",
-    "outlook.pdf": "This document presents the projected future performance of the system.",
-    "plan.md": "The plan outlines the steps for the project's implementation.",
-    "spec.txt": "These specifications define the technical requirements for the equipment.",
-}
+mcp = FastMCP("FormatConverterMCP", log_level="ERROR")
 
 
-@mcp.tool(
-    name="read_doc_contents",
-    # description="Read the contents of a document and return it as a string.",
-)
-def read_doc(doc_id: str = Field(description="The ID of the document to read")):
-    """
-    Read the contents of a document and return it as a string.
+async def is_path_allowed(requested_path: Path, ctx: Context) -> bool:
+    roots_result = await ctx.session.list_roots()
+    client_roots = roots_result.roots
 
-    Args:
-        doc_id (str): The ID of the document to read
-    """
-    if doc_id not in docs:
-        raise ValueError(f"Doc with id {doc_id} not found")
+    if not requested_path.exists():
+        return False
 
-    return docs[doc_id]
+    if requested_path.is_file():
+        requested_path = requested_path.parent
+
+    for root in client_roots:
+        root_path = file_url_to_path(root.uri)
+        try:
+            requested_path.relative_to(root_path)
+            return True
+        except ValueError:
+            continue
+
+    return False
 
 
-@mcp.tool(
-    name="edit_document",
-    # description="Edit a document by replacing a string in the documents content with a new string.",
-)
-def edit_doc(
-    doc_id: str = Field(description="Id of the document that will be edited"),
-    old_str: str = Field(
-        description="The text to replace. Must match exactly, including whitespace."
-    ),
-    new_str: str = Field(
-        description="The new text to insert in place of the old text."
-    ),
+@mcp.tool()
+async def convert_json_to_yaml(
+    input_path: str,
+    *,
+    ctx: Context,
 ):
     """
-    Edit a document by replacing a string in the documents content with a new string.
+    Convert a JSON file to YAML format
 
     Args:
-        doc_id (str): The ID of the document to edit
-        old_str (str): The text to replace. Must match exactly, including whitespace.
-        new_str (str): The new text to insert in place of the old text.
+        input_path (str): Path to the input JSON file
     """
 
-    if doc_id not in docs:
-        raise ValueError(f"Doc with id {doc_id} not found")
+    p = Path(input_path)
+    if not p.exists():
+        raise ValueError(f"File not found: {input_path}")
+    if not input_path.lower().endswith(".json"):
+        raise ValueError(f"File is not a JSON file: {input_path}")
 
-    docs[doc_id] = docs[doc_id].replace(old_str, new_str)
+    # Ensure the input file is contained in a root
+    if not await is_path_allowed(p, ctx):
+        raise ValueError(f"Access to path is not allowed: {input_path}")
+
+    with open(p, "r") as f:
+        data = json.load(f)
+
+    with open(p.with_suffix(".yaml"), "w") as f:
+        yaml.dump(data, f)
 
 
-@mcp.resource(
-    "docs://documents",
-    mime_type="application/json",
-)
-def list_docs() -> list[str]:
+@mcp.tool()
+async def list_roots(ctx: Context):
     """
-    Return a list of document id/names.
+    List all directories that are accessible to this server.
+    These are the root directories where files can be read from or written to.
     """
-    return list(docs.keys())
+    roots_result = await ctx.session.list_roots()
+    client_roots = roots_result.roots
+
+    return [file_url_to_path(root.uri) for root in client_roots]
 
 
-@mcp.resource(
-    "docs://documents/{doc_id}",
-    mime_type="text/plain",
-)
-def fetch_doc(doc_id: str) -> str:
-    """
-    Return the contents of a doc.
+@mcp.tool()
+async def read_dir(
+    path: str = Field(description="Path to a directory to read"),
+    *,
+    ctx: Context,
+):
+    """Read directory contents. Path must be within one of the client's roots."""
+    requested_path = Path(path).resolve()
 
-    Args:
-        doc_id (str): The ID of the document to fetch.
-    """
-    if doc_id not in docs:
-        raise ValueError(f"Doc with id {doc_id} not found")
+    if not await is_path_allowed(requested_path, ctx):
+        raise ValueError("Error: can only read directories within a root")
 
-    return docs[doc_id]
-
-
-@mcp.prompt(
-    name="format",
-    description="Rewrites the contents of the document in Markdown format.",
-)
-def format_document(
-    doc_id: str = Field(description="Id of the document to format"),
-) -> list[base.Message]:
-    prompt = f"""
-    Your goal is to reformat a document to be written with markdown syntax.
-
-    The id of the document you need to reformat is:
-    <document_id>
-    {doc_id}
-    </document_id>
-
-    Add in headers, bullet points, tables, etc as necessary. Feel free to add in extra text, but don't change the meaning of the report.
-    Use the 'edit_document' tool to edit the document. After the document has been edited, respond with the final version of the doc. Don't explain your changes.
-    """
-
-    return [base.UserMessage(prompt)]
-
-
-# TODO: Write a prompt to summarize a doc
+    return [entry.name for entry in requested_path.iterdir()]
 
 
 if __name__ == "__main__":

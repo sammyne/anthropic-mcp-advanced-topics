@@ -1,12 +1,15 @@
-import sys
 import asyncio
-from typing import Optional, Any
+import json
+import sys
 from contextlib import AsyncExitStack
+from pathlib import Path
+from typing import Any, Optional
+
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
-from mcp.types import TextResourceContents
-from pydantic import AnyUrl
-import json
+from mcp.shared.context import RequestContext
+from mcp.types import ErrorData, ListRootsResult, Root, TextResourceContents
+from pydantic import AnyUrl, FileUrl
 
 
 class MCPClient:
@@ -15,10 +18,12 @@ class MCPClient:
         command: str,
         args: list[str],
         env: Optional[dict] = None,
+        roots: list[str] | None = None,
     ):
         self._command = command
         self._args = args
         self._env = env
+        self._roots = self._create_roots(roots) if roots else []
         self._session: Optional[ClientSession] = None
         self._exit_stack: AsyncExitStack = AsyncExitStack()
 
@@ -33,7 +38,11 @@ class MCPClient:
         )
         _stdio, _write = stdio_transport
         self._session = await self._exit_stack.enter_async_context(
-            ClientSession(_stdio, _write)
+            ClientSession(
+                _stdio,
+                _write,
+                list_roots_callback=self._handle_list_roots if self._roots else None,
+            )
         )
         await self._session.initialize()
 
@@ -82,6 +91,21 @@ class MCPClient:
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         await self.cleanup()
+
+    def _create_roots(self, root_paths: list[str]) -> list[Root]:
+        """Convert path strings to Root objects."""
+        roots = []
+        for path in root_paths:
+            p = Path(path).resolve()
+            file_url = FileUrl(f"file://{p}")
+            roots.append(Root(uri=file_url, name=p.name or "Root"))
+        return roots
+
+    async def _handle_list_roots(
+        self, context: RequestContext["ClientSession", None]
+    ) -> ListRootsResult | ErrorData:
+        """Callback for when server requests roots."""
+        return ListRootsResult(roots=self._roots)
 
 
 # For testing

@@ -1,14 +1,14 @@
 import asyncio
-import sys
 import os
-from dotenv import load_dotenv
+import sys
 from contextlib import AsyncExitStack
 
-from mcp_client import MCPClient
+from dotenv import load_dotenv
 
-from core.cli_chat import CliChat
 from core.cli import CliApp
+from core.cli_chat import CliChat
 from core.llm import OpenAILike
+from mcp_client import MCPClient
 
 
 async def main():
@@ -16,28 +16,21 @@ async def main():
 
     llm = OpenAILike()
 
-    server_scripts = sys.argv[1:]
-    clients = {}
+    # Get root directories from command line arguments
+    root_paths = sys.argv[1:]
+    if not root_paths:
+        print("Usage: uv run main.py <root1> [root2] ...")
+        print("Example: uv run main.py /path/to/videos /another/path")
+        sys.exit(1)
 
-    # command, args = (
-    #     ("uv", ["run", "src/mcp_server.py"])
-    #     if os.getenv("USE_UV", "0") == "1"
-    #     else ("python", ["mcp_server.py"])
-    # )
+    clients = {}
     command, args = ("uv", ["run", "src/mcp_server.py"])
 
     async with AsyncExitStack() as stack:
         doc_client = await stack.enter_async_context(
-            MCPClient(command=command, args=args)
+            MCPClient(command=command, args=args, roots=root_paths)
         )
         clients["doc_client"] = doc_client
-
-        for i, server_script in enumerate(server_scripts):
-            client_id = f"client_{i}_{server_script}"
-            client = await stack.enter_async_context(
-                MCPClient(command="uv", args=["run", server_script])
-            )
-            clients[client_id] = client
 
         chat = CliChat(
             doc_client=doc_client,

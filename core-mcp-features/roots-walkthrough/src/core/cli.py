@@ -1,12 +1,13 @@
 from typing import List, Optional
+
 from prompt_toolkit import PromptSession
+from prompt_toolkit.auto_suggest import AutoSuggest, Suggestion
+from prompt_toolkit.buffer import Buffer
 from prompt_toolkit.completion import Completer, Completion
+from prompt_toolkit.document import Document
+from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.styles import Style
-from prompt_toolkit.history import InMemoryHistory
-from prompt_toolkit.auto_suggest import AutoSuggest, Suggestion
-from prompt_toolkit.document import Document
-from prompt_toolkit.buffer import Buffer
 
 from core.cli_chat import CliChat
 
@@ -177,24 +178,7 @@ class CliApp:
         )
 
     async def initialize(self):
-        await self.refresh_resources()
-        await self.refresh_prompts()
-
-    async def refresh_resources(self):
-        try:
-            self.resources = await self.agent.list_docs_ids()
-            self.completer.update_resources(self.resources)
-        except Exception as e:
-            print(f"Error refreshing resources: {e}")
-
-    async def refresh_prompts(self):
-        try:
-            self.prompts = await self.agent.list_prompts()
-            self.completer.update_prompts(self.prompts)
-            self.command_autosuggester = CommandAutoSuggest(self.prompts)
-            self.session.auto_suggest = self.command_autosuggester
-        except Exception as e:
-            print(f"Error refreshing prompts: {e}")
+        pass
 
     async def run(self):
         while True:

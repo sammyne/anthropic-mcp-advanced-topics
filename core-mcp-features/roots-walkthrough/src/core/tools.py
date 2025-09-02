@@ -1,9 +1,10 @@
 import json
-from typing import Optional, Literal, List
-from mcp.types import CallToolResult, Tool, ContentBlock
+from typing import List, Literal, Optional
+
+from mcp.types import CallToolResult, ContentBlock, Tool
+from openai.types.chat import ChatCompletionMessage, ChatCompletionMessageToolCall
+
 from mcp_client import MCPClient
-from openai.types.chat import ChatCompletionMessage
-from openai.types.chat import ChatCompletionMessageToolCall
 
 
 class ToolManager:
