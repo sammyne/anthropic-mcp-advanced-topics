@@ -1,8 +1,9 @@
 import os
-from typing import List, Dict, Any
+from typing import Any, Dict, List
+
+from mcp.types import Tool
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessage
-from mcp.types import Tool
 
 
 class OpenAILike:
@@ -44,7 +45,7 @@ class OpenAILike:
         self,
         messages,
         system: str | None = None,
-        temperature=1.0,
+        temperature=0.1,
         stop_sequences=[],
         tools: List[Tool] | None = None,
     ) -> ChatCompletionMessage:
@@ -63,6 +64,8 @@ class OpenAILike:
         Returns:
             ChatCompletionMessage: 模型回复的消息对象
         """
+
+        # print(f"messages: {messages}")
 
         if system:
             # 将系统消息插入到消息列表开头

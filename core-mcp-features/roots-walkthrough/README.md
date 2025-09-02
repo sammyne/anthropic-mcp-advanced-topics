@@ -2,8 +2,16 @@
 
 ## 快速开始
 ```bash
-uv run src/main.py src/mcp_serve.py
+uv run src/main.py $PWD/testdata
 ```
+
+输入
+```bash
+convert hello-world.json to hello-world.yaml
+```
+
+## TODO
+- 查明模型的输出有时成功有时失败的原因
 
 ## 注意事项
 1. MCP 服务端的接口用 `@mcp.tool` 的 `description` 字段简单描述函数功能会导致 LLM 无法正确解析出函数调用依赖的参数，需要在
